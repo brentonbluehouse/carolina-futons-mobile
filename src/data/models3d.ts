@@ -1,12 +1,14 @@
 /**
  * 3D model asset catalog for AR "View in Your Room" feature.
  *
+ * AUTO-GENERATED from shared/catalog-3d.json — do not edit manually.
+ * Run: npx tsx scripts/sync-3d-catalog.ts
+ *
  * Each product with AR support maps to a pair of 3D model files:
  * - USDZ for iOS AR Quick Look
  * - GLB for Android Scene Viewer / custom renderer
  *
  * Dimensions in meters (required by ARKit/ARCore for real-world scale).
- * Placeholder CDN URLs now; replaced with real assets when 3D models ship.
  */
 
 /** CDN base URL for 3D model assets */
@@ -99,11 +101,10 @@ export const MODELS_3D: Model3DAsset[] = [
     contentHash: 'f6g7h8',
     hasFabricVariants: false,
   },
+
   // --- Futons & Frames ---
   {
     // PoC: Real 3D model — KhronosGroup SheenChair (Wayfair, CC-BY-4.0)
-    // GLB: fabric chair with wood frame, ~4.1 MB
-    // USDZ: Generated via convert-usdz.sh pipeline (cm-88d.7)
     productId: 'prod-asheville-full',
     glbUrl:
       'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/SheenChair/glTF-Binary/SheenChair.glb',
