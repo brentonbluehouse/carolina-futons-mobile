@@ -29,10 +29,18 @@ interface Props {
   rewardPoints: number;
   /** Whether the toast is currently visible / should animate in. */
   visible: boolean;
+  /** Called after the exit animation completes so the caller can advance the challenge queue. */
+  onDismiss?: () => void;
   testID?: string;
 }
 
-export function ChallengeCompletedToast({ title, rewardPoints, visible, testID }: Props) {
+export function ChallengeCompletedToast({
+  title,
+  rewardPoints,
+  visible,
+  onDismiss,
+  testID,
+}: Props) {
   const { colors, borderRadius } = useTheme();
 
   const opacity = useSharedValue(0);
@@ -60,8 +68,12 @@ export function ChallengeCompletedToast({ title, rewardPoints, visible, testID }
         withTiming(-40, { duration: 300 }),
         withDelay(1200, withTiming(-80, { duration: 400 })),
       );
+      // Dismiss after animation completes (300 fly-up + 1200 hold + 400 fade = 1900ms)
+      if (onDismiss) {
+        setTimeout(onDismiss, 1900);
+      }
     });
-  }, [visible, opacity, translateY]);
+  }, [visible, opacity, translateY, onDismiss]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
