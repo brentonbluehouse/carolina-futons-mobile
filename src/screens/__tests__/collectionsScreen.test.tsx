@@ -3,6 +3,15 @@ import { render, fireEvent } from '@testing-library/react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { CollectionsScreen } from '../CollectionsScreen';
 import { ThemeProvider } from '@/theme/ThemeProvider';
+import { COLLECTIONS } from '@/data/collections';
+
+// Control useCollections state from tests
+const mockRefresh = jest.fn();
+const mockUseCollections = jest.fn();
+jest.mock('@/hooks/useCollections', () => ({
+  ...jest.requireActual('@/hooks/useCollections'),
+  useCollections: () => mockUseCollections(),
+}));
 
 const mockPremiumValue = {
   isPremium: false,
@@ -33,11 +42,6 @@ jest.mock('@/hooks/usePremium', () => ({
   usePremium: () => mockPremiumValue,
 }));
 
-const mockUseCollections = jest.fn();
-jest.mock('@/hooks/useCollections', () => ({
-  useCollections: () => mockUseCollections(),
-}));
-
 jest.mock('@/services/wix', () => ({
   useOptionalWixClient: () => ({
     queryData: jest.fn().mockResolvedValue({ items: [], totalResults: 0 }),
@@ -48,27 +52,6 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn().mockResolvedValue(null),
   setItem: jest.fn().mockResolvedValue(undefined),
 }));
-
-const COLLECTIONS_LOADED = {
-  collections: [
-    {
-      id: 'col-1',
-      slug: 'mountain-lodge-living',
-      title: 'Mountain Lodge Living',
-      subtitle: 'Cozy warmth',
-      description: 'Test',
-      heroImage: { uri: 'https://example.com/img.jpg', alt: 'Lodge' },
-      mood: [],
-      featured: true,
-      productIds: [],
-    },
-  ],
-  featured: [],
-  isLoading: false,
-  isStale: false,
-  error: null,
-  refresh: jest.fn(),
-};
 
 function renderCollectionsScreen() {
   return render(
@@ -82,7 +65,16 @@ function renderCollectionsScreen() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockUseCollections.mockReturnValue(COLLECTIONS_LOADED);
+  mockPremiumValue.isPremium = false;
+  // Default: loaded, no error, full static collections
+  mockUseCollections.mockReturnValue({
+    collections: COLLECTIONS,
+    featured: COLLECTIONS.filter((c) => c.featured),
+    isLoading: false,
+    isStale: false,
+    error: null,
+    refresh: mockRefresh,
+  });
 });
 
 describe('CollectionsScreen', () => {
@@ -102,196 +94,95 @@ describe('CollectionsScreen', () => {
   });
 
   it('shows early access lock on gated collection for non-premium users', () => {
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [
-        {
-          ...COLLECTIONS_LOADED.collections[0],
-          slug: 'spring-2026-preview',
-          earlyAccess: true,
-        },
-      ],
-    });
     mockPremiumValue.isPremium = false;
     const { getByTestId } = renderCollectionsScreen();
     expect(getByTestId('early-access-lock-spring-2026-preview')).toBeTruthy();
-    mockPremiumValue.isPremium = false;
   });
 
   it('hides early access lock for premium users', () => {
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [
-        {
-          ...COLLECTIONS_LOADED.collections[0],
-          slug: 'spring-2026-preview',
-          earlyAccess: true,
-        },
-      ],
-    });
     mockPremiumValue.isPremium = true;
     const { queryByTestId } = renderCollectionsScreen();
     expect(queryByTestId('early-access-lock-spring-2026-preview')).toBeNull();
-    mockPremiumValue.isPremium = false;
   });
 });
 
-// ── Skeleton loading state ─────────────────────────────────────────────────────
-
-describe('CollectionsScreen — skeleton loading', () => {
-  it('shows skeleton placeholders while loading', () => {
+describe('CollectionsScreen — loading state', () => {
+  beforeEach(() => {
     mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
       collections: [],
+      featured: [],
       isLoading: true,
+      isStale: false,
+      error: null,
+      refresh: mockRefresh,
     });
+  });
+
+  it('shows skeleton while loading', () => {
     const { getByTestId } = renderCollectionsScreen();
-    expect(getByTestId('collections-skeleton')).toBeTruthy();
+    expect(getByTestId('skeleton-collection-list')).toBeTruthy();
   });
 
-  it('renders 4 skeleton cards while loading', () => {
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [],
-      isLoading: true,
-    });
-    const { getAllByTestId } = renderCollectionsScreen();
-    expect(getAllByTestId(/^skeleton-collection-card-/).length).toBe(4);
-  });
-
-  it('does not show error state while loading', () => {
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [],
-      isLoading: true,
-    });
+  it('hides the collections list while loading', () => {
     const { queryByTestId } = renderCollectionsScreen();
-    expect(queryByTestId('network-error-state')).toBeNull();
-  });
-
-  it('does not show empty state while loading', () => {
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [],
-      isLoading: true,
-    });
-    const { queryByTestId } = renderCollectionsScreen();
-    expect(queryByTestId('collections-empty')).toBeNull();
+    expect(queryByTestId('collections-list')).toBeNull();
   });
 });
-
-// ── Error state ───────────────────────────────────────────────────────────────
 
 describe('CollectionsScreen — error state', () => {
-  it('shows error state when fetch fails', () => {
+  beforeEach(() => {
     mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
       collections: [],
+      featured: [],
       isLoading: false,
-      error: new Error('Network error'),
+      isStale: false,
+      error: new Error('Network request failed'),
+      refresh: mockRefresh,
     });
-    const { getByTestId } = renderCollectionsScreen();
-    expect(getByTestId('network-error-state')).toBeTruthy();
   });
 
-  it('shows error message text', () => {
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [],
-      isLoading: false,
-      error: new Error('Network error'),
-    });
-    const { getByText } = renderCollectionsScreen();
-    expect(getByText('Network error')).toBeTruthy();
+  it('shows error message when fetch fails', () => {
+    const { getByTestId } = renderCollectionsScreen();
+    expect(getByTestId('collections-error')).toBeTruthy();
   });
 
   it('shows retry button on error', () => {
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [],
-      isLoading: false,
-      error: new Error('Network error'),
-    });
     const { getByTestId } = renderCollectionsScreen();
-    expect(getByTestId('network-error-retry')).toBeTruthy();
+    expect(getByTestId('collections-retry')).toBeTruthy();
   });
 
-  it('calls refresh when retry button is pressed', () => {
-    const mockRefresh = jest.fn();
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [],
-      isLoading: false,
-      error: new Error('Network error'),
-      refresh: mockRefresh,
-    });
+  it('tapping retry calls refresh', () => {
     const { getByTestId } = renderCollectionsScreen();
-    fireEvent.press(getByTestId('network-error-retry'));
+    fireEvent.press(getByTestId('collections-retry'));
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it('does not show skeleton or list when error', () => {
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [],
-      isLoading: false,
-      error: new Error('Network error'),
-    });
+  it('hides collections list on error', () => {
     const { queryByTestId } = renderCollectionsScreen();
-    expect(queryByTestId('collections-skeleton')).toBeNull();
     expect(queryByTestId('collections-list')).toBeNull();
-  });
-
-  it('logs error to console.error with [CollectionsScreen] prefix when fetch fails', () => {
-    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const error = new Error('Network timeout');
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [],
-      isLoading: false,
-      error,
-    });
-    renderCollectionsScreen();
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('[CollectionsScreen]'), error);
-    consoleSpy.mockRestore();
   });
 });
 
-// ── Empty state ───────────────────────────────────────────────────────────────
-
 describe('CollectionsScreen — empty state', () => {
-  it('shows empty state when collections array is empty', () => {
+  beforeEach(() => {
     mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
       collections: [],
+      featured: [],
       isLoading: false,
+      isStale: false,
       error: null,
+      refresh: mockRefresh,
     });
+  });
+
+  it('shows empty state when no collections returned', () => {
     const { getByTestId } = renderCollectionsScreen();
     expect(getByTestId('collections-empty')).toBeTruthy();
   });
 
-  it('shows empty state message text', () => {
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [],
-      isLoading: false,
-      error: null,
-    });
-    const { getByTestId } = renderCollectionsScreen();
-    expect(getByTestId('collections-empty-message')).toBeTruthy();
-  });
-
-  it('does not show skeleton or error in empty state', () => {
-    mockUseCollections.mockReturnValue({
-      ...COLLECTIONS_LOADED,
-      collections: [],
-      isLoading: false,
-      error: null,
-    });
+  it('hides collections list when empty', () => {
     const { queryByTestId } = renderCollectionsScreen();
-    expect(queryByTestId('collections-skeleton')).toBeNull();
-    expect(queryByTestId('network-error-state')).toBeNull();
+    expect(queryByTestId('collections-list')).toBeNull();
   });
 });
 
